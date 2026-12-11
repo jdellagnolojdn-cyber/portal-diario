@@ -2755,8 +2755,10 @@ async function saveCloud(){
   if(typeof claude!=="undefined"||!/^https?:$/.test(location.protocol))return;
   showMsg("Salvando os dados no sistema…");
   try{
-    const r=await fetch(SAVE_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dataPayload())});
-    if(!r.ok)throw new Error("HTTP "+r.status);
+    const gz=new Blob([JSON.stringify(dataPayload())]).stream().pipeThrough(new CompressionStream("gzip"));
+    const body=await new Response(gz).arrayBuffer();
+    const r=await fetch(SAVE_URL,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body});
+    if(!r.ok){let m="";try{m=(await r.json()).erro||""}catch(e){}throw new Error("HTTP "+r.status+(m?" – "+m:""))}
     showMsg("Dados salvos no sistema. Quem abrir o link já verá esta versão.","ok");
   }catch(x){showMsg("Não foi possível salvar no sistema ("+esc(x.message)+"). Os dados ficaram só neste navegador.","err")}
 }
@@ -3164,7 +3166,7 @@ function loadScriptData(src){return new Promise((res,rej)=>{const el=document.cr
   const url=qp.get("dados")||DATA_URL;
   if(outside&&isWeb&&url){
     try{const r=await fetch(url+(url.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
-      const p=await r.json();applyPayload(p);showMsg("");startView();return}
+      const p=JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text());applyPayload(p);showMsg("");startView();return}
     catch(x){err=err||x}}
   if(!EMBEDS.carteira){showMsg("Carregue a base de atualização (.xlsx) para começar.");return}
   const raw=Object.assign({skipped:0},EMBEDS.carteira);setData(raw,EMBED_NAMES.carteira,"carteira",false,EMBED_TS.carteira);startView();
